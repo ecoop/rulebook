@@ -169,15 +169,17 @@ app.add_middleware(
 # case. When on, the settings object supplies both `demo_mode` and
 # `invite_tokens` via the GuestAuthConfig Protocol; attribute access
 # happens at request time so runtime mutations (tests, hot reload)
-# take effect on the live app. No welcome_html override — the
-# library's built-in "invite-only" fallback is fine for now; swap in
-# rendered markdown here if we ever want a real welcome page.
+# take effect on the live app.
+#
+# welcome_html: the invite-only message, plus the join form when requests
+# are open. It's rendered once, so its script asks /join/status.
 #
 # public_paths: the join endpoints (#347), for people with no invite. Keep
 # these exact. A "/join/" entry would make every path under it public too.
 app.add_middleware(
     InviteAuthMiddleware,
     config=settings,
+    welcome_html=join_public.WELCOME_HTML,
     public_paths=["/join", "/join/status"],
 )
 

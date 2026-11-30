@@ -3,7 +3,8 @@
 
 These are the only endpoints anyone on the internet can call, so they get their
 own limits (always on, separate from /ask's), a small body cap, and a cached
-answer for the status check. The rules for what a request may contain and when
+answer for the status check. The form that calls them is welcome.html, the body
+of the page people see when they have no invite. The rules for what a request may contain and when
 one is accepted are in `rulebook.join_requests`.
 """
 
@@ -13,11 +14,14 @@ import logging
 import threading
 import time
 from collections.abc import Callable
+from pathlib import Path
 
 from fastapi import HTTPException, Request
 from llm_cost_governor.fastapi_ext import client_ip
 
 log = logging.getLogger(__name__)
+
+WELCOME_HTML = Path(__file__).with_name("welcome.html").read_text(encoding="utf-8")
 
 WINDOW_SECONDS = 60.0
 

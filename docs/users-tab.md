@@ -1,6 +1,6 @@
 # Users tab — reference
 
-_Last updated: 2026-11-23_
+_Last updated: 2026-11-30_
 
 The **Users** tab (in the "Your activity" view, `web/src/ActivityApp.tsx`)
 manages invitees, their roles, and their domain access. **Shipped** — this is
@@ -48,7 +48,7 @@ allowed_domains, demo_mode}`; the UI gates on **capabilities** (e.g.
 (suspended = suspended, superuser = superuser). Reset clears an override → default
 `beginner`. 409 on a duplicate token; 404 removing an unknown one.
 
-## Join requests (#337)
+## Join requests (#337, #347)
 
 People without an invite ask to join; an admin approves or declines them in the
 **Requests** tab, beside Users (`web/src/RequestsTab.tsx`; its label shows the
@@ -72,8 +72,26 @@ until it's approved.
   and `RULEBOOK_SMTP_PASSWORD` (a Gmail app password, from Secret Manager);
   optionally `RULEBOOK_PUBLIC_URL` for a link to this tab. Unset = no email.
   The test-email endpoint checks the setup.
-- **Not yet**: the public form and its endpoints (`GET /join/status`,
-  `POST /join`) need guest-auth's public paths; they come in part 2.
+  The alert is sent before the form gets its answer, with a 4-second timeout
+  per network step. A failed send never fails the request.
+- **Public form** (`src/rulebook/welcome.html`): part of the page people see when
+  they have no invite. That page is rendered once at startup, so its script asks
+  `GET /join/status` and shows the form only if requests are open. Otherwise, or
+  if the check fails, the page says the site is invite-only.
+- **Public endpoints** (`src/rulebook/join_public.py`): `GET /join/status` returns
+  only `{"open": true|false}`, cached for 15 seconds and refreshed by any change
+  made on the same instance. `POST /join` takes `name`, `email` and `heard_about`
+  and returns 202, without the request id. It checks the settings and cap itself:
+  403 when closed, 413 over 16 KB, 422 for invalid fields, 429 over a limit and
+  503 if the request can't be saved.
+- **Limits**: `POST /join` allows 3 a minute per address and 10 a minute in total;
+  `GET /join/status` allows 30 a minute per address. They're always on and
+  separate from the `/ask` limit. The address comes from `X-Forwarded-For`, which
+  can be made up, so the total is the limit that holds. Counts are kept in memory,
+  per instance.
+- **Only `/join` and `/join/status` skip the invite gate** (`public_paths` in
+  `api/main.py`). Keep those entries exact: `"/join/"` would make every path under
+  it public.
 
 ## Gotchas
 

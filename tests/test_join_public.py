@@ -8,6 +8,7 @@ Runs the real app with the gate on and no cookie. The join store is in memory.
 from __future__ import annotations
 
 import json
+import re
 import threading
 import time
 
@@ -127,6 +128,31 @@ def test_an_unknown_cookie_still_reaches_the_form(client, store):
     client.cookies.set("guest_session", "tok_revoked")
     assert client.get("/join/status").json() == {"open": True}
     assert client.get("/meta").status_code == 401
+
+
+# ── the welcome page ────────────────────────────────────────────────────────
+
+
+def test_welcome_page_starts_as_invite_only(client, store):
+    _set(store, "open")  # the script shows the form, so the page itself never changes
+    resp = client.get("/")
+    assert resp.status_code == 401
+    assert '<p id="intro">This site is currently invite-only.</p>' in resp.text
+    assert '<form id="join" hidden>' in resp.text
+    assert '<div id="join-sent" tabindex="-1" hidden>' in resp.text
+
+
+def test_form_fields_match_the_server_limits():
+    page = join_public.WELCOME_HTML
+    limits = {
+        name: int(size)
+        for name, size in re.findall(r'<(?:input|textarea) name="(\w+)"[^>]*maxlength="(\d+)"', page)
+    }
+    assert limits == {
+        "name": jr.NAME_MAX,
+        "email": jr.EMAIL_MAX,
+        "heard_about": jr.HEARD_ABOUT_MAX,
+    }
 
 
 # ── submitting ──────────────────────────────────────────────────────────────
