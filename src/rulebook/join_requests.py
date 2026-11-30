@@ -15,9 +15,9 @@ Storage, in the state bucket:
 Every write carries the version (GCS generation) it read, so two people acting
 on the same request can't both win: the second write fails with `Conflict`.
 
-The public side (`GET /join/status`, `POST /join`) is part 2; it needs
-guest-auth's public paths. `accepting()` and `new_request()` are its rules,
-defined and tested here so part 2 is wiring only.
+`accepting()` and `new_request()` are the rules for the public side
+(`GET /join/status`, `POST /join`, #347); its rate limits are in
+`rulebook.join_public`.
 """
 
 from __future__ import annotations

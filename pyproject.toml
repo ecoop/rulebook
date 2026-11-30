@@ -63,7 +63,7 @@ dependencies = [
     # Invite-token gate for pre-production demos. Opt-in via
     # RULEBOOK_DEMO_MODE=true; a pure pass-through when off, so local
     # dev is unaffected.
-    "guest-auth>=0.1.1",
+    "guest-auth>=0.3.0",
 
     # Capability-based RBAC, extracted from this repo into a reusable library
     # (ecoop/rulebook#220). Rulebook is its first consumer.
