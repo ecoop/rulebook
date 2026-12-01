@@ -26,6 +26,7 @@ from datetime import UTC
 from fastapi import Depends, FastAPI, HTTPException, Request
 from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from guest_auth import InviteAuthMiddleware, get_current_guest
 from llm_cost_governor.counters import (
     _week_of,  # canonical Monday-UTC week key; matches the cost counter's weekly buckets
@@ -806,6 +807,16 @@ def usage_endpoint() -> UsageResponse:
         guardrails_enabled=settings.guardrails_enabled,
         per_provider_usd=(app_state.provider_totals.snapshot() if app_state.provider_totals else {}),
         guest_recipient=(guest.recipient if guest else None),
+    )
+
+
+@app.exception_handler(app_state.RateLimitExceeded)
+async def rate_limit_exceeded(_request, exc: app_state.RateLimitExceeded) -> JSONResponse:
+    """Answer 429 when enforce_ip_rate_limit refuses a caller. Unhandled, it's a 500."""
+    return JSONResponse(
+        status_code=429,
+        content={"detail": str(exc)},
+        headers={"Retry-After": str(exc.retry_after)},
     )
 
 

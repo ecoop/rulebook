@@ -38,7 +38,10 @@ from guest_auth import get_current_guest
 from llm_cost_governor.counters import CapDimension, CostCounter, RollingWeekCounter
 from llm_cost_governor.fastapi_ext import make_enforce_ip_rate_limit
 from llm_cost_governor.provider_totals import ProviderTotals, ProviderTotalsHook
-from llm_cost_governor.ratelimit import IPRateLimiter
+from llm_cost_governor.ratelimit import (
+    IPRateLimiter,
+    RateLimitExceeded,  # noqa: F401 (api/main.py turns it into a 429)
+)
 from llm_cost_governor.state import StateBackend, get_backend
 
 from .config import Settings
