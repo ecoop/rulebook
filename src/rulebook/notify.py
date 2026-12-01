@@ -20,7 +20,10 @@ from .config import settings
 
 log = logging.getLogger(__name__)
 
+# Per network step (connect, each reply), not for the whole send.
 SMTP_TIMEOUT_SECONDS = 15
+# A visitor waits for the new-request alert, so give up on a slow server sooner.
+ALERT_TIMEOUT_SECONDS = 4
 
 
 def email_configured() -> bool:
@@ -31,7 +34,9 @@ def notify_recipient() -> str | None:
     return settings.notify_email or settings.smtp_user
 
 
-def send_email(*, to: str, subject: str, body: str) -> None:
+def send_email(
+    *, to: str, subject: str, body: str, timeout: float = SMTP_TIMEOUT_SECONDS
+) -> None:
     """Send one plain-text email. Raises if email isn't configured or the send fails."""
     if not email_configured():
         raise RuntimeError("email is not configured (RULEBOOK_SMTP_USER / RULEBOOK_SMTP_PASSWORD)")
@@ -42,7 +47,7 @@ def send_email(*, to: str, subject: str, body: str) -> None:
     # embedded newlines, and the request fields are single-line already.
     msg["Subject"] = subject
     msg.set_content(body)
-    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=SMTP_TIMEOUT_SECONDS) as smtp:
+    with smtplib.SMTP(settings.smtp_host, settings.smtp_port, timeout=timeout) as smtp:
         smtp.starttls()
         smtp.login(settings.smtp_user, settings.smtp_password)
         smtp.send_message(msg)
@@ -81,7 +86,7 @@ def notify_join_request(record: dict, pending: int) -> bool:
         return False
     subject, body = join_request_email(record, pending)
     try:
-        send_email(to=to, subject=subject, body=body)
+        send_email(to=to, subject=subject, body=body, timeout=ALERT_TIMEOUT_SECONDS)
     except Exception:  # noqa: BLE001 — a mail outage must not fail the request
         log.exception("notify: failed to send join-request alert for %s", record.get("id"))
         return False

@@ -17,18 +17,20 @@ from __future__ import annotations
 import logging
 import subprocess
 import sys
+import threading
 import time
 import uuid
 from dataclasses import asdict
 from datetime import UTC
 
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Request
+from fastapi.concurrency import run_in_threadpool
 from fastapi.middleware.cors import CORSMiddleware
 from guest_auth import InviteAuthMiddleware, get_current_guest
 from llm_cost_governor.counters import (
     _week_of,  # canonical Monday-UTC week key; matches the cost counter's weekly buckets
 )
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, ValidationError
 
 # Wire the guardrails singletons BEFORE anything Depends()-related runs.
 # Rulebook has a single-file API so ordering inside this module is
@@ -71,6 +73,7 @@ sync_rules_from_gcs()
 
 from jsonl_log import utc_now_iso  # noqa: E402
 
+from rulebook import join_public  # noqa: E402
 from rulebook import join_requests as jr  # noqa: E402
 from rulebook.interaction_log import (  # noqa: E402
     count_comments_by_author,
@@ -90,7 +93,12 @@ from rulebook.interaction_log import (  # noqa: E402
     read_qa_entries,
     read_qa_questions,
 )
-from rulebook.notify import email_configured, notify_recipient, send_email  # noqa: E402
+from rulebook.notify import (  # noqa: E402
+    email_configured,
+    notify_join_request,
+    notify_recipient,
+    send_email,
+)
 from rulebook.pipeline import DEFAULT_DOMAINS, ask  # noqa: E402
 from rulebook.registry import display_labels, domain_sources, visible_domains  # noqa: E402
 from rulebook.roles import (  # noqa: E402
@@ -161,10 +169,19 @@ app.add_middleware(
 # case. When on, the settings object supplies both `demo_mode` and
 # `invite_tokens` via the GuestAuthConfig Protocol; attribute access
 # happens at request time so runtime mutations (tests, hot reload)
-# take effect on the live app. No welcome_html override — the
-# library's built-in "invite-only" fallback is fine for now; swap in
-# rendered markdown here if we ever want a real welcome page.
-app.add_middleware(InviteAuthMiddleware, config=settings)
+# take effect on the live app.
+#
+# welcome_html: the invite-only message, plus the join form when requests
+# are open. It's rendered once, so its script asks /join/status.
+#
+# public_paths: the join endpoints (#347), for people with no invite. Keep
+# these exact. A "/join/" entry would make every path under it public too.
+app.add_middleware(
+    InviteAuthMiddleware,
+    config=settings,
+    welcome_html=join_public.WELCOME_HTML,
+    public_paths=["/join", "/join/status"],
+)
 
 
 class AskRequest(BaseModel):
@@ -541,6 +558,24 @@ class RemoveInviteTokenResponse(BaseModel):
 
 class RenameInviteTokenRequest(BaseModel):
     label: str = Field(..., min_length=1, description="New recipient label for an existing token.")
+
+
+class JoinStatusOut(BaseModel):
+    open: bool = Field(..., description="Whether the public form accepts a request right now.")
+
+
+class JoinSubmission(BaseModel):
+    """What the public form sends. Anything else (`source`, `referred_by`) is ignored."""
+
+    name: str
+    email: str
+    heard_about: str
+
+
+class JoinSubmitted(BaseModel):
+    """No request id: it doubles as a claim code in the iOS phase."""
+
+    received: bool = True
 
 
 class JoinRequestOut(BaseModel):
@@ -1394,9 +1429,9 @@ def admin_rename_invite_token(token: str, req: RenameInviteTokenRequest) -> Invi
     return InviteTokenOut(token=token, label=req.label)
 
 
-# ── Join requests (#337) ──────────────────────────────────────────────────────
-# Admin side only. The public side (GET /join/status, POST /join) waits for
-# guest-auth's public paths; its rules live in rulebook.join_requests already.
+# ── Join requests (#337, #347) ────────────────────────────────────────────────
+# The rules live in rulebook.join_requests, and the public endpoints' limits in
+# rulebook.join_public.
 
 
 def _join_store() -> jr.JoinStore:
@@ -1421,6 +1456,89 @@ def _join_settings_out(js: jr.JoinSettings, pending: int) -> JoinSettingsOut:
         accepting_public=jr.accepting(js, pending, jr.SOURCE_WEB),
         email_configured=email_configured(),
     )
+
+
+# Public: the gate lets these two through with no invite (see public_paths).
+# Never return counts, settings or request details from either.
+
+# Held while checking the cap and saving, so two submissions at once can't both
+# take the last place. Per process, which is enough at one instance; with more,
+# the cap could be passed by one or two.
+_join_submit_lock = threading.Lock()
+
+
+def _public_join_open(store: jr.JoinStore) -> tuple[bool, int]:
+    """(whether a public request would be accepted, how many are pending)."""
+    js = jr.JoinSettings.from_raw(store.read_settings())
+    if not jr.accepting(js, 0, jr.SOURCE_WEB):
+        return False, 0  # off whatever the count, so don't read every request
+    pending = jr.count_pending(store)
+    return jr.accepting(js, pending, jr.SOURCE_WEB), pending
+
+
+def _load_join_open() -> bool:
+    try:
+        store = _join_store()
+    except HTTPException:
+        return False  # no state bucket to keep requests in (local dev)
+    return _public_join_open(store)[0]
+
+
+@app.get(
+    "/join/status",
+    response_model=JoinStatusOut,
+    dependencies=[Depends(join_public.limit_status)],
+)
+def join_status() -> JoinStatusOut:
+    """Whether the public join form is open. Cached for a few seconds."""
+    return JoinStatusOut(open=join_public.status_cache.get(_load_join_open))
+
+
+@app.post("/join", response_model=JoinSubmitted, status_code=202)
+async def join_submit(request: Request) -> JoinSubmitted:
+    """Save a join request. It's only a record: no account exists until it's approved."""
+    body = await join_public.read_submission(request)
+    try:
+        submission = JoinSubmission.model_validate_json(body)
+    except ValidationError:
+        raise HTTPException(
+            status_code=422, detail="name, email and heard_about are required."
+        ) from None
+    await run_in_threadpool(_save_join_request, submission)
+    return JoinSubmitted()
+
+
+def _save_join_request(submission: JoinSubmission) -> None:
+    try:
+        record = jr.new_request(
+            name=submission.name,
+            email=submission.email,
+            heard_about=submission.heard_about,
+            source=jr.SOURCE_WEB,
+        )
+    except jr.JoinRequestError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from None
+    closed = HTTPException(status_code=403, detail="Join requests are closed right now.")
+    try:
+        store = _join_store()
+    except HTTPException:
+        raise closed from None  # no state bucket to keep requests in (local dev)
+    try:
+        with _join_submit_lock:
+            is_open, pending = _public_join_open(store)
+            if is_open:
+                store.put(record, version=0)
+    except Exception:  # noqa: BLE001 — a visitor gets a plain message, not our error
+        log.exception("join: couldn't save a request")
+        raise HTTPException(
+            status_code=503, detail="Your request couldn't be saved. Please try again later."
+        ) from None
+    join_public.status_cache.clear()
+    if not is_open:
+        raise closed
+    # Before responding, not after: Cloud Run may pause the CPU once the
+    # response is sent. Never raises, and gives up quickly on a slow server.
+    notify_join_request(record, pending + 1)
 
 
 def _check_approval_role(role: str) -> None:
@@ -1515,6 +1633,7 @@ def admin_approve_join_request(request_id: str, req: ApproveJoinRequest) -> Appr
         except Exception:  # noqa: BLE001 — report the original failure, not this one
             log.exception("join: failed to revert request %s to pending", request_id)
         raise
+    join_public.status_cache.clear()
     _audit(
         CAP_REQUESTS_DECIDE,
         target=request_id,
@@ -1545,6 +1664,7 @@ def admin_decline_join_request(request_id: str) -> JoinRequestOut:
         raise HTTPException(status_code=409, detail=f"join request already {exc}.") from None
     except jr.Conflict:
         raise HTTPException(status_code=409, detail="join request changed; reload and try again.") from None
+    join_public.status_cache.clear()
     _audit(CAP_REQUESTS_DECIDE, target=request_id, detail={"decision": "declined"})
     return JoinRequestOut(**declined)
 
@@ -1583,6 +1703,7 @@ def admin_set_join_settings(req: JoinSettingsUpdate) -> JoinSettingsOut:
         updated_by=(guest.recipient if guest else None),
     )
     store.write_settings(js.to_raw())
+    join_public.status_cache.clear()
     _audit(
         CAP_REQUESTS_CONFIGURE,
         detail={k: v for k, v in js.to_raw().items() if k not in ("updated_at", "updated_by")},

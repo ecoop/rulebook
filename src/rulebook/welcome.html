@@ -1,0 +1,98 @@
+<!-- Copyright (c) 2026 Eric Cooper. -->
+<!-- The body of guest-auth's welcome page. It's rendered once at startup, so it
+     starts as the invite-only message, and the script shows the form only if
+     /join/status says requests are open. -->
+<style>
+  #join label { display: block; margin: 0 0 1rem; font-size: 0.9rem; font-weight: 500; }
+  #join input, #join textarea {
+    display: block; box-sizing: border-box; width: 100%; margin-top: 0.3rem;
+    padding: 0.55rem 0.7rem; font: inherit; font-size: 1rem; font-weight: 400;
+    color: inherit; background: transparent; border: 1px solid #d4d4d4; border-radius: 8px;
+  }
+  #join textarea { min-height: 4.5rem; }
+  #join button {
+    padding: 0.55rem 1.1rem; font: inherit; font-size: 0.95rem; font-weight: 500;
+    color: #fafafa; background: #171717; border: 0; border-radius: 8px;
+  }
+  #join button:disabled { opacity: 0.6; }
+  #join .small { font-size: 0.85rem; color: #666; }
+  @media (prefers-color-scheme: dark) {
+    #join input, #join textarea { border-color: #444; }
+    #join button { color: #171717; background: #e5e5e5; }
+    #join .small { color: #a3a3a3; }
+  }
+</style>
+<h1>Welcome</h1>
+<p id="intro">This site is currently invite-only.</p>
+<form id="join" hidden>
+  <label>Name
+    <input name="name" autocomplete="name" maxlength="100" required></label>
+  <label>Email
+    <input name="email" type="email" autocomplete="email" maxlength="254" required></label>
+  <label>How did you hear about Rulebook?
+    <textarea name="heard_about" maxlength="500" required></textarea></label>
+  <p id="join-error" role="alert" hidden></p>
+  <button>Ask to join</button>
+  <p class="small">This doesn't create an account. If your request is approved, you'll get an invite link.</p>
+</form>
+<div id="join-sent" tabindex="-1" hidden>
+  <p><strong>Your request was sent.</strong></p>
+  <p>You don't have an account yet. If your request is approved, you'll get an invite link.</p>
+</div>
+<script>
+(function () {
+  var intro = document.getElementById('intro');
+  var form = document.getElementById('join');
+  var error = document.getElementById('join-error');
+  var sent = document.getElementById('join-sent');
+  var button = form.querySelector('button');
+
+  fetch('/join/status', { cache: 'no-store' })
+    .then(function (r) { return r.ok ? r.json() : { open: false }; })
+    .then(function (status) {
+      if (status.open !== true) return;
+      intro.textContent = 'Rulebook is invite-only, but you can ask to join.';
+      form.hidden = false;
+    })
+    .catch(function () {}); // keep the invite-only message
+
+  function fail(message) {
+    error.textContent = message;
+    error.hidden = false;
+    button.disabled = false;
+  }
+
+  form.addEventListener('submit', function (event) {
+    event.preventDefault();
+    if (button.disabled) return;
+    button.disabled = true;
+    error.hidden = true;
+    fetch('/join', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        name: form.elements.namedItem('name').value,
+        email: form.elements.namedItem('email').value,
+        heard_about: form.elements.namedItem('heard_about').value
+      })
+    }).then(function (r) {
+      if (r.ok) {
+        intro.hidden = true;
+        form.hidden = true;
+        sent.hidden = false;
+        sent.focus();
+      } else if (r.status === 422) {
+        fail('Please check that all three answers are filled in and the email is correct.');
+      } else if (r.status === 403) {
+        fail('Join requests are closed right now.');
+      } else if (r.status === 429) {
+        fail('Too many requests right now. Please try again in a minute.');
+      } else {
+        fail("Your request couldn't be sent. Please try again later.");
+      }
+    }).catch(function () {
+      fail("Your request couldn't be sent. Please try again later.");
+    });
+  });
+})();
+</script>
