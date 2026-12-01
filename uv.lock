@@ -1769,14 +1769,14 @@ wheels = [
 
 [[package]]
 name = "llm-cost-governor"
-version = "0.7.0"
+version = "0.7.1"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/93/d0/e7bc2720de2dbe641ef67616073ff8bb0b07c052962d817b0b4b2ca43a6a/llm_cost_governor-0.7.0.tar.gz", hash = "sha256:0667ccf3d8a40aa8bfb0727b4dd9d57be6c59bb8735107978de890b1c9368d76", size = 102728, upload-time = "2026-10-09T22:58:25.477Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/fa/df/c2cebbc2b6455be96dd7a7007cc43183ba71f193ca96fa97153fbaac1a2d/llm_cost_governor-0.7.1.tar.gz", hash = "sha256:06072822507e0c4fc4833a06d8974a44e93f9c4de52e38b60c0a8936dc6b5df2", size = 106853, upload-time = "2026-12-01T18:27:01.03Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/71/be/61c6b78a1045306e4cbf0206e483248fec09192adcdd1007214c18a00c88/llm_cost_governor-0.7.0-py3-none-any.whl", hash = "sha256:61d58053277a9a5724cee1091e68b12fcbd02fba27838a86d641d56cc20821c4", size = 75334, upload-time = "2026-10-09T22:58:23.525Z" },
+    { url = "https://files.pythonhosted.org/packages/76/e1/e9f905a100a6e539cf5934ec0f4a8581643752f370b8064cc60a1fe137ad/llm_cost_governor-0.7.1-py3-none-any.whl", hash = "sha256:7c0fbcbb50f752940c2ba75d0377270abc6a11c4b8797a4781551a959381de6a", size = 75459, upload-time = "2026-12-01T18:26:59.743Z" },
 ]
 
 [package.optional-dependencies]
