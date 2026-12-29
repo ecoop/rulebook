@@ -1769,14 +1769,14 @@ wheels = [
 
 [[package]]
 name = "llm-cost-governor"
-version = "0.7.1"
+version = "0.7.3"
 source = { registry = "https://pypi.org/simple" }
 dependencies = [
     { name = "pydantic" },
 ]
-sdist = { url = "https://files.pythonhosted.org/packages/fa/df/c2cebbc2b6455be96dd7a7007cc43183ba71f193ca96fa97153fbaac1a2d/llm_cost_governor-0.7.1.tar.gz", hash = "sha256:06072822507e0c4fc4833a06d8974a44e93f9c4de52e38b60c0a8936dc6b5df2", size = 106853, upload-time = "2026-12-01T18:27:01.03Z" }
+sdist = { url = "https://files.pythonhosted.org/packages/89/53/91bd90835accc28f92194dd6bca75fdd7df5e028ebe428c885864c14202c/llm_cost_governor-0.7.3.tar.gz", hash = "sha256:8b5b9274f5f5277854ea30a93ca6cd51308af90bfb30033c3c88490fac62290a", size = 109713, upload-time = "2026-12-29T00:15:50.053Z" }
 wheels = [
-    { url = "https://files.pythonhosted.org/packages/76/e1/e9f905a100a6e539cf5934ec0f4a8581643752f370b8064cc60a1fe137ad/llm_cost_governor-0.7.1-py3-none-any.whl", hash = "sha256:7c0fbcbb50f752940c2ba75d0377270abc6a11c4b8797a4781551a959381de6a", size = 75459, upload-time = "2026-12-01T18:26:59.743Z" },
+    { url = "https://files.pythonhosted.org/packages/a7/a8/bf24e181d600142cb7244d730647d3d68ba44985d1f6447e41999d3fe561/llm_cost_governor-0.7.3-py3-none-any.whl", hash = "sha256:06a89ffc73ec5d37372e71bcc7bc4db05776222a0ddbf7199d0a243862ccbab1", size = 75687, upload-time = "2026-12-29T00:15:49.033Z" },
 ]
 
 [package.optional-dependencies]
@@ -3659,7 +3659,7 @@ requires-dist = [
     { name = "google-cloud-storage", specifier = ">=2.10" },
     { name = "guest-auth", specifier = ">=0.3.0" },
     { name = "jsonl-log", specifier = ">=0.1.1" },
-    { name = "llm-cost-governor", extras = ["fastapi", "gcs"], specifier = ">=0.7.0" },
+    { name = "llm-cost-governor", extras = ["fastapi", "gcs"], specifier = ">=0.7.3" },
     { name = "model2vec", specifier = ">=0.3.0" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "openai", specifier = ">=1.55.0" },
